@@ -9,14 +9,18 @@ A correction is planned for arXiv v3. See the [arXiv submission history](https:/
 
 ## DGraphFin rerun
 
-The [DGraph release](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-1) contains a new experiment with a modified joint BOURNE model. Both tasks use the same seed-11 checkpoint. Each comparison uses identical test IDs and labels within the task.
+The [300-epoch release](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-2) contains a new experiment with a modified joint BOURNE model. Both tasks use the same seed-11 BOURNE checkpoint. Each comparison uses identical test IDs and labels within the task. All results below use the final epoch.
 
 | Test set | Method | Epochs | ROC AUC | Average precision |
 |---|---|---:|---:|---:|
 | Nodes | Modified BOURNE | 300 | 0.727368 | 0.029022 |
-| Nodes | DOMINANT, calibrated | 30 | 0.470219 | 0.010785 |
+| Nodes | DOMINANT, calibrated | 300 | 0.488996 | 0.011294 |
 | Injected edges | Modified BOURNE | 300 | 0.892969 | 0.032027 |
-| Injected edges | GAE | 30 | 0.719270 | 0.010193 |
+| Injected edges | GAE | 300 | 0.717905 | 0.010264 |
+
+[Figure 3(f), nodes](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/Fig3f.pdf) · [Figure 4(f), injected edges](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/Fig4f.pdf) · [Test scores and ROC coordinates](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/DGraph_ROC_300.xlsx)
+
+We resumed both baselines from the [30-epoch comparison](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-1) with the optimizer and random states restored. DOMINANT test AUC rose from 0.470219 to 0.488996 and remained below 0.5. GAE test AUC fell from 0.719270 to 0.717905. The original score directions, BOURNE predictions and splits are unchanged. For GAE, we accelerated sampled graph assembly and sparse aggregation from epoch 84. Four comparison batches, including a partial batch, gave identical embeddings, losses and gradients to the PyG implementation.
 
 The model uses a predictor, node and incident-edge alignment, and feature reconstruction. It augments 17 standardized, clipped features with two log-degree features. Node scores combine alignment and a latent direction defined by out-degree and missingness. Edge scores combine endpoint distances in online, target and reconstructed representations. We fixed the score weights using validation data at epoch 2. We used the 30-epoch test results to decide whether to continue training, so the final evaluation is exploratory. We used one inference pass, whereas the paper specifies 160.
 
@@ -35,23 +39,23 @@ Nodes use the official masks, excluding background classes 2 and 3 from evaluati
 
 ### Reproduce the scores
 
-From the repository root, use Python 3.10 and a separate CPU environment. Download the three assets manually or with GitHub CLI.
+From the repository root, use Python 3.10 and a separate CPU environment. Download the following assets manually or with GitHub CLI into a clean directory.
 
 ```bash
-gh release download dgraph-rerun-1 --repo Jackson117/BOURNE --pattern 'bourne_dgraph_300.pt' --pattern 'dgraph_splits.npz' --pattern 'DGraph_ROC.xlsx'
+gh release download dgraph-rerun-2 --repo Jackson117/BOURNE --pattern 'bourne_dgraph_300.pt' --pattern 'dgraph_splits.npz' --pattern 'DGraph_ROC_300.xlsx'
 python -m pip install torch==2.6.0 torch-geometric==2.6.1 numpy==1.26.4 scipy==1.11.4 scikit-learn==1.4.2 tqdm==4.67.1
 python NAD/train_node.py --dgraph dgraphfin.npz --checkpoint bourne_dgraph_300.pt
 ```
 
 The command prints test metrics and saves `dgraph_run/node_test.npz` and `dgraph_run/edge_test.npz`, each with `id`, `label` and `score`. The same arguments work with `EAD/train_edge.py`. Run either entry point once. To train from scratch, omit `--checkpoint` and use `--epochs 300`. The CPU run uses batches of 2,048, AdamW at 0.001 and EMA decay 0.99. From epoch 31 it uses an equivalent fixed-tree computation. Numerical results can vary by platform.
 
-The first two sheets of `DGraph_ROC.xlsx` hold the test IDs, labels and both prediction scores. The next four hold the FPR and TPR coordinates. To check all four curves without training or downloading DGraphFin, install `openpyxl` and run the following with scikit-learn. The workbook contains baseline scores, not baseline training checkpoints.
+The first two sheets of `DGraph_ROC_300.xlsx` hold the test IDs, labels and both prediction scores. The next four hold the FPR and TPR coordinates. The final two sheets list metrics and baseline training records for epochs 31–300. Intermediate checkpoint paths refer to the training workspace. The release includes the final baseline checkpoints as `dominant_dgraph_300.pt` and `gae_dgraph_300.pt`. The BOURNE command above runs only the joint model. To check all four curves without training or downloading DGraphFin, install `openpyxl` and run the following with scikit-learn.
 
 ```python
 from openpyxl import load_workbook
 from sklearn.metrics import auc, average_precision_score, roc_curve
 
-book = load_workbook("DGraph_ROC.xlsx", read_only=True, data_only=True)
+book = load_workbook("DGraph_ROC_300.xlsx", read_only=True, data_only=True)
 for sheet in book.worksheets[:2]:
     rows = sheet.values
     columns = next(rows)
