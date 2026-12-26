@@ -3,7 +3,7 @@ Code for the ICDE 2024 paper "BOURNE: Bootstrapped Self-supervised Learning Fram
 
 ## Correction to the DGraph ROC curves
 
-Please do not use Figures 3(f) and 4(f) in [arXiv v1](https://arxiv.org/abs/2307.15244v1) or [v2](https://arxiv.org/abs/2307.15244v2) as evidence of DGraph performance. In Figure 3(f), the BOURNE curve duplicates the BlogCatalog SL-GAD curve in Figure 3(d). In Figure 4(f), the ROC steps are inconsistent with the reported count of 20,312 anomalous edges under ordinary unweighted evaluation. The plotting script contains hard-coded paths to other datasets. Without the original predictions, labels and sample IDs, we cannot establish the exact cause or recover the original results. We apologize for these errors.
+Please do not use Figures 3(f) and 4(f) in [arXiv v1](https://arxiv.org/abs/2307.15244v1) or [v2](https://arxiv.org/abs/2307.15244v2) as evidence of DGraph performance. In Figure 3(f), the BOURNE curve duplicates the BlogCatalog SL-GAD curve in Figure 3(d). In Figure 4(f), the ROC steps are inconsistent with the reported count of 20,312 anomalous edges under ordinary unweighted evaluation. Due to the absence of the original predictions, labels and sample IDs, we cannot establish the exact cause or recover the original results. We apologize for these errors.
 
 A correction is planned for arXiv v3. See the [arXiv submission history](https://arxiv.org/abs/2307.15244#submission-history) for the public version status.
 
