@@ -1,3 +1,14 @@
+import sys
+
+if __name__ == "__main__" and "--dgraph" in sys.argv:
+    from pathlib import Path
+    from runpy import run_path
+
+    nad = Path(__file__).resolve().parents[1] / "NAD"
+    sys.path.insert(0, str(nad))
+    run_path(str(nad / "train_node.py"), run_name="__main__")
+    sys.exit(0)
+
 import copy
 
 import numpy as np

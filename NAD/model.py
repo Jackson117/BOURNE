@@ -585,3 +585,88 @@ class MyReadout(nn.Module):
 
         return out
 
+
+class DGraphBOURNE(BOURNE_Node):
+    def __init__(self):
+        super().__init__(
+            GCN([19, 32], batchnorm_mm=0.05),
+            HGNN([19, 32], batch_norm=True, batchnorm_mm=0.05),
+            MLP_Predictor(32, 32, 64),
+            2,
+        )
+        self.reconstruct = nn.Linear(32, 19)
+        self.synchronize()
+
+    @torch.no_grad()
+    def synchronize(self):
+        for u, v in zip(self.online_encoder.parameters(), self.target_encoder.parameters()):
+            v.copy_(u)
+
+    def forward(self, a, c, data):
+        def one(u, v):
+            h, y, s, h_edge, teacher_edge, subedge = super(DGraphBOURNE, self).forward(u, v)
+            q = self.predictor(h)
+            local = 1 - F.cosine_similarity(q, y).mean()
+            context = 1 - F.cosine_similarity(q, s).mean()
+            edge = 1 - F.cosine_similarity(q[u.node_index], teacher_edge).mean()
+            rec = F.smooth_l1_loss(self.reconstruct(h), data.x[: data.batch_size])
+            return torch.stack([0.45 * local + 0.25 * context + 0.3 * edge, rec])
+
+        terms = (one(a, c) + one(c, a)) * 0.5
+        return terms[0] + terms[1], terms.detach()
+
+    @torch.no_grad()
+    def embed(self, z):
+        h, y, s = super().forward(z, z)[:3]
+        q = self.predictor(h)
+        align = 1 - 0.7 * F.cosine_similarity(q, y) - 0.3 * F.cosine_similarity(q, s)
+        return h, y, self.reconstruct(h), align
+
+    def augment(self, data, p):
+        x = data.x.clone()
+        x[:, torch.rand(x.shape[1]) < p] = 0
+        return x
+
+    def graph(self, x, n):
+        enc = self.online_encoder
+        layer, norm = enc.layers
+        f, g, u = layer.lin(torch.cat((x[n:], x[:n]))).split([2 * n, 2 * n, n])
+        inverse = torch.tensor([3.0, 2.0, 1.0]).pow(-0.5)
+        root = (f * (inverse[1] * inverse[0])).reshape(n, 2, -1).sum(1)
+        first = g * inverse[1] + f * (inverse[1] ** 2)
+        out = torch.cat((root, first, g, u)) + layer.bias
+        return enc.activation(norm(out))[-n:]
+
+    @torch.no_grad()
+    def teacher(self, x, n):
+        enc = self.target_encoder
+        layer, norm = enc.layers
+        u, f, g = x.split([n, n * 2, n * 2])
+        b, c = layer.lin(torch.cat(((f + g) * 0.5, (f + u.repeat_interleave(2, 0)) * 0.5))).chunk(2)
+        cc = c.view(n, 2, -1).mean(1).repeat_interleave(2, 0)
+        a, b, c = enc.activation(norm(torch.cat((b * 0.25, b * 0.25 + b * 0.5, cc)) + layer.bias)).chunk(
+            3
+        )
+        y = a.view(n, 2, -1).sum(1) / 3
+        mid = (a + b) / 3
+        end = b * 0.5
+        ctx = (y + mid[::2] + mid[1::2] + end[::2] + end[1::2]) / 6
+        return y, ctx, c
+
+    def fast_loss(self, d):
+        n = d.batch_size
+        x = self.augment(d, 0.1)
+        z = self.augment(d, 0.2)
+
+        def one(u, v):
+            h = self.graph(u, n)
+            y, s, t = self.teacher(v, n)
+            q = self.predictor(h)
+            local = 1 - F.cosine_similarity(q, y).mean()
+            context = 1 - F.cosine_similarity(q, s).mean()
+            edge = 1 - F.cosine_similarity(q.repeat_interleave(2, 0), t).mean()
+            rec = F.smooth_l1_loss(self.reconstruct(h), d.x[:n])
+            return torch.stack([0.45 * local + 0.25 * context + 0.3 * edge, rec])
+
+        parts = (one(x, z) + one(z, x)) * 0.5
+        return parts[0] + parts[1], parts.detach()

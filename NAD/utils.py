@@ -365,3 +365,48 @@ def select_source_node(data):
 
     return torch.tensor(selected_node, dtype=torch.long)
 
+
+def dgraph_scores(data, arrays):
+    def prototype(h):
+        X = data.features
+        ids = np.random.default_rng(417).choice(len(X), 250000, replace=False)
+        m = data.missing[ids]
+        d = X[ids, -2]
+        sender = d > d.min()
+        low = (d <= np.quantile(d[sender], 0.4)) & sender & (m >= np.quantile(m[sender], 0.6))
+        high = (d >= np.quantile(d[sender], 0.7)) & sender & (m <= np.quantile(m[sender], 0.4))
+        assert low.sum() > 100 and high.sum() > 100
+        return h[ids[low]].mean(0) - h[ids[high]].mean(0)
+
+    def components(arrays, k, ids):
+        h, t, rec, align = arrays
+        if k == "node":
+            return np.column_stack([align[ids], h[ids] @ prototype(h), t[ids] @ prototype(t)])
+
+        def part(i):
+            u, v = data.edges[i].T
+            return np.column_stack([np.linalg.norm(a[u] - a[v], axis=1) for a in (h, t, rec)])
+
+        return np.concatenate([part(ids[j : j + 50000]) for j in range(0, len(ids), 50000)])
+
+    def scores(arrays, k, ids):
+        refids = np.random.default_rng(6700).choice(len(ids), 100000, replace=False)
+        ref = np.sort(components(arrays, k, refids), axis=0)
+        return rankfeat(components(arrays, k, ids), ref)
+
+    def rankfeat(arr, ref):
+        assert np.isfinite(arr).all() and np.isfinite(ref).all()
+        out = []
+        for j, x in enumerate(arr.T):
+            u = ref[:, j].copy()
+            out.append((np.searchsorted(u, x, "left") + np.searchsorted(u, x, "right")) / (2 * len(u)))
+        return np.stack(out, axis=1)
+
+    result = {}
+    for k, w in [("node", [0.1, 0.9, 0]), ("edge", [0.3, 0.1, 0.6])]:
+        n = len(data.features) if k == "node" else len(data.edges)
+        ids = data.test[k]
+        pred = (scores(arrays, k, np.arange(n)) @ w).astype("f")[ids]
+        y = data.labels[ids] if k == "node" else (ids >= data.original_count).astype("i1")
+        result[k] = (ids, y, pred)
+    return result

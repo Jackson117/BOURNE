@@ -1,3 +1,97 @@
+import sys
+
+
+def run_dgraph():
+    import os
+    from pathlib import Path
+    import argparse
+
+    os.environ.update(OMP_NUM_THREADS="4", OPENBLAS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
+    import numpy as np
+    import torch
+    from dataloader import DGraphFin
+    from model import DGraphBOURNE
+    from utils import dgraph_scores
+    from sklearn.metrics import roc_auc_score, average_precision_score
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dgraph", required=True, type=Path)
+    parser.add_argument("--splits", type=Path, default=Path("dgraph_splits.npz"))
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--output", type=Path, default=Path("dgraph_run"))
+    parser.add_argument("--epochs", type=int, default=300)
+    args = parser.parse_args()
+    out = args.output
+    out.mkdir(exist_ok=True, parents=True)
+    torch.set_num_threads(2)
+    torch.set_num_interop_threads(1)
+    data = DGraphFin(args.dgraph, args.splits)
+    n = len(data.features)
+    bs = 2048
+    torch.manual_seed(11)
+    net = DGraphBOURNE()
+    opt = torch.optim.AdamW(
+        net.trainable_parameters() + list(net.reconstruct.parameters()), lr=0.001, weight_decay=1e-5
+    )
+    start = 0
+    if args.checkpoint:
+        state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+        net.load_state_dict(state["model"])
+        opt.load_state_dict(state["opt"])
+        torch.set_rng_state(state["rng"])
+        start = state["epoch"]
+    if not max(1, start) <= args.epochs <= 300:
+        parser.error("Choose 1 to 300 epochs, at least the checkpoint epoch")
+    for ep in range(start + 1, args.epochs + 1):
+        torch.set_num_threads(2 if ep <= 30 else 1)
+        net.train()
+        rng = np.random.default_rng([11, 0, ep - 1])
+        order = rng.permutation(n)
+        total = 0.0
+        for j in range(0, n, bs):
+            d = data.sample(order[j : j + bs], rng)
+            opt.zero_grad(set_to_none=True)
+            if ep <= 30:
+                loss, _ = net(data.view(d, 0.1), data.view(d, 0.2), d)
+            else:
+                loss, _ = net.fast_loss(d)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 2.0, error_if_nonfinite=True)
+            opt.step()
+            net.update_target_network(0.99)
+            total += loss.item() * d.batch_size
+        print(ep, total / n, flush=True)
+        if ep in (30, args.epochs):
+            torch.save(
+                dict(
+                    model=net.state_dict(),
+                    opt=opt.state_dict(),
+                    seed=11,
+                    epoch=ep,
+                    rng=torch.get_rng_state(),
+                ),
+                out / f"epoch{ep}.pt",
+            )
+    torch.set_num_threads(2)
+    net.eval()
+    rng = np.random.default_rng([11, 1, 0])
+    arrays = []
+    for j in range(0, n, bs):
+        ids = np.arange(j, min(n, j + bs))
+        vals = net.embed(data.view(data.sample(ids, rng)))
+        if not arrays:
+            arrays = [np.empty((n, *v.shape[1:]), dtype="f") for v in vals]
+        for a, v in zip(arrays, vals):
+            a[ids] = v.numpy()
+    for task, (ids, y, pred) in dgraph_scores(data, arrays).items():
+        np.savez_compressed(out / f"{task}_test.npz", id=ids, label=y, score=pred)
+        print(task, len(y), int(y.sum()), roc_auc_score(y, pred), average_precision_score(y, pred))
+
+
+if __name__ == "__main__" and "--dgraph" in sys.argv:
+    run_dgraph()
+    sys.exit(0)
+
 import copy
 
 import numpy as np
