@@ -14,7 +14,7 @@ The [300-epoch release](https://github.com/Jackson117/BOURNE/releases/tag/dgraph
 | Test set | Method | Epochs | ROC AUC | Average precision |
 |---|---|---:|---:|---:|
 | Nodes |  BOURNE | 300 | 0.727368 | 0.029022 |
-| Nodes | DOMINANT, calibrated | 300 | 0.488996 | 0.011294 |
+| Nodes | DOMINANT | 300 | 0.488996 | 0.011294 |
 | Injected edges |  BOURNE | 300 | 0.892969 | 0.032027 |
 | Injected edges | GAE | 300 | 0.717905 | 0.010264 |
 
