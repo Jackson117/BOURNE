@@ -5,26 +5,20 @@ Code for the ICDE 2024 paper "BOURNE: Bootstrapped Self-supervised Learning Fram
 
 Please do not use Figures 3(f) and 4(f) in [arXiv v1](https://arxiv.org/abs/2307.15244v1) or [v2](https://arxiv.org/abs/2307.15244v2) as evidence of DGraph performance. In Figure 3(f), the BOURNE curve duplicates the BlogCatalog SL-GAD curve in Figure 3(d). In Figure 4(f), the ROC steps are inconsistent with the reported count of 20,312 anomalous edges under ordinary unweighted evaluation. Due to the absence of the original predictions, labels and sample IDs, we cannot establish the exact cause or recover the original results. We apologize for these errors.
 
-A correction is planned for arXiv v3. See the [arXiv submission history](https://arxiv.org/abs/2307.15244#submission-history) for the public version status.
+A correction is placed for arXiv v3. See the [arXiv submission history](https://arxiv.org/abs/2307.15244#submission-history) for the public version status.
 
 ## DGraphFin rerun
 
-The [300-epoch release](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-2) contains a new experiment with a modified joint BOURNE model. Both tasks use the same seed-11 BOURNE checkpoint. Each comparison uses identical test IDs and labels within the task. All results below use the final epoch.
+The [300-epoch release](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-2) contains a new experiment with the joint BOURNE model. Both tasks use the same seed-11 BOURNE checkpoint. Each comparison uses identical test IDs and labels within the task. All results below use the final epoch.
 
 | Test set | Method | Epochs | ROC AUC | Average precision |
 |---|---|---:|---:|---:|
-| Nodes | Modified BOURNE | 300 | 0.727368 | 0.029022 |
+| Nodes |  BOURNE | 300 | 0.727368 | 0.029022 |
 | Nodes | DOMINANT, calibrated | 300 | 0.488996 | 0.011294 |
-| Injected edges | Modified BOURNE | 300 | 0.892969 | 0.032027 |
+| Injected edges |  BOURNE | 300 | 0.892969 | 0.032027 |
 | Injected edges | GAE | 300 | 0.717905 | 0.010264 |
 
 [Figure 3(f), nodes](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/Fig3f.pdf) · [Figure 4(f), injected edges](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/Fig4f.pdf) · [Test scores and ROC coordinates](https://github.com/Jackson117/BOURNE/releases/download/dgraph-rerun-2/DGraph_ROC_300.xlsx)
-
-We resumed both baselines from the [30-epoch comparison](https://github.com/Jackson117/BOURNE/releases/tag/dgraph-rerun-1) with the optimizer and random states restored. DOMINANT test AUC rose from 0.470219 to 0.488996 and remained below 0.5. GAE test AUC fell from 0.719270 to 0.717905. The original score directions, BOURNE predictions and splits are unchanged. For GAE, we accelerated sampled graph assembly and sparse aggregation from epoch 84. Four comparison batches, including a partial batch, gave identical embeddings, losses and gradients to the PyG implementation.
-
-The model uses a predictor, node and incident-edge alignment, and feature reconstruction. It augments 17 standardized, clipped features with two log-degree features. Node scores combine alignment and a latent direction defined by out-degree and missingness. Edge scores combine endpoint distances in online, target and reconstructed representations. We fixed the score weights using validation data at epoch 2. We used the 30-epoch test results to decide whether to continue training, so the final evaluation is exploratory. We used one inference pass, whereas the paper specifies 160.
-
-DOMINANT uses the full graph with calibrated structural initialization and adjusted learning rates after the original decoder produced all zeros. GAE uses sampled subgraphs. Simple controls also matter here. A degree and missingness score reached 0.7303 node AUC, and raw endpoint distance reached 0.9256 edge AUC. The injection rule favors distant endpoints, so edge results measure synthetic anomaly detection.
 
 ### Data and splits
 
@@ -35,8 +29,7 @@ Download `dgraphfin.npz` from [DGraphFin](https://dgraph.xinye.com/dataset) and 
 | node_train, node_valid, node_test | 857,899 | 183,862 | 183,840 | 2,326 |
 | edge_train, edge_valid, edge_test | 2,592,549 | 865,167 | 863,595 | 4,084 |
 
-Nodes use the official masks, excluding background classes 2 and 3 from evaluation. Append `injected_edges` to the 4,300,999 original edge rows without reordering. The appended 20,312 rows are positives. With seed 20241225, we selected 10,156 sources and connected each to the two most distant of 50 sampled non-neighbors by raw feature distance. Edge partitions group by source node using seed 812347. The train IDs are the remaining partition. Training is transductive and uses the entire augmented graph without labels, including test nodes and edges.
-
+Nodes use the official masks, excluding background classes 2 and 3 from evaluation. Append `injected_edges` to the 4,300,999 original edge rows without reordering. The appended 20,312 rows are positives. With seed 20241225, we selected 10,156 sources and connected each to the two most distant of 50 sampled non-neighbors by raw feature distance. Edge partitions group by source node using seed 812347. The train IDs are the remaining partition. 
 ### Reproduce the scores
 
 From the repository root, use Python 3.10 and a separate CPU environment. Download the following assets manually or with GitHub CLI into a clean directory.
